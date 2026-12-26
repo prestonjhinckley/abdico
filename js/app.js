@@ -54,7 +54,9 @@ function openSheet(title, html) {
 const closeSheet = () => sheet.open && sheet.close();
 const pick = (name, items, sel, vals) => `<div class="pick" role="radiogroup" aria-label="${esc(name)}">${items.map((t, i) => { const v = vals ? vals[i] : t; return `<label><input type="radio" name="${name}" value="${esc(v)}" ${String(v) === String(sel) ? 'checked' : ''}><span>${esc(t)}</span></label>`; }).join('')}</div>`;
 const val = n => $(`[name="${n}"]:checked`, sheet.open ? sheet : full)?.value || '';
-const woodData = () => ({ past: S.runs.map(C.runDays), days: C.elapsed(S.startedAt, Date.now()).days });
+const woodData = () => ({ past: S.runs.map(C.runDays), days: C.elapsed(S.startedAt, Date.now()).days, live: ((Date.now() - S.startedAt) % C.DAY) / C.DAY });
+const span = ms => { const m = Math.max(1, Math.ceil(ms / 60e3)); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`; };
+const toMidnight = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1) - d; };
 const localInput = t => { const d = new Date(t); return `${C.dayKey(d)}T${String(d.getHours()).padStart(2, 0)}:${String(d.getMinutes()).padStart(2, 0)}`; };
 
 /* ---------- screens ---------- */
@@ -93,13 +95,14 @@ function vToday() {
   const week = Array.from({ length: 7 }, (_, i) => C.addDays(today(), i - 6));
   const goalPct = Math.min(100, e.days / p.goal * 100), reason = p.reasons.length ? p.reasons[C.dayDiff('2026-01-01', today()) % p.reasons.length] : '';
   const nag = Object.keys(S.checkins).length >= 7 && Date.now() - S.lastBackup > 30 * C.DAY;
-  return `<header class="top"><h1>Abdico</h1><button class="streak ${k.today ? 'lit' : ''}" data-act="streak" aria-label="Check-in streak, ${plural(k.count, 'day')}">${ICON.leaf}<b>${k.count}</b></button></header>
-  <section class="hero"><canvas id="wood" class="wood" role="img" aria-label="Tree with ${plural(C.runDays({ start: S.startedAt, end: Date.now() }), 'new ring')}"></canvas>
-    <div class="count"><strong>${e.days.toLocaleString()}</strong><span>${e.days === 1 ? 'day' : 'days'}</span><time id="clock"></time>
-    <p><b>${st.name}</b>${st.next ? `<br>${st.next.name} in ${plural(st.next.day - e.days, 'day')}` : ''}</p></div></section>
-  <section class="checkin"><ol class="week">${week.map(d => `<li class="${S.checkins[d] ? 'done' : k.covered.has(d) ? 'rest' : ''} ${d === today() ? 'now' : ''}"><span>${new Date(d + 'T12:00').toLocaleDateString(undefined, { weekday: 'narrow' })}</span><i>${S.checkins[d] ? ICON.check : ''}</i><em class="sr">${S.checkins[d] ? 'checked in' : k.covered.has(d) ? 'rest day' : 'not checked in'}</em></li>`).join('')}</ol>
+  return `<header class="top"><h1>Abdico</h1></header>
+  <section class="hero ${e.days > 99 ? 'big' : ''}"><canvas id="wood" class="wood" role="img" aria-label="Tree with ${plural(C.runDays({ start: S.startedAt, end: Date.now() }), 'new ring')}"></canvas>
+    <div class="count"><strong class="${e.days > 999 ? 'long' : ''}">${e.days}</strong><span>${e.days === 1 ? 'day' : 'days'} strong</span></div>
+    <div class="clock" role="timer" aria-label="Time into today’s ring">${['hours', 'minutes', 'seconds'].map(u => `<div><b data-u="${u}">00</b><span>${u}</span></div>`).join('')}</div>
+    <p class="next"><b>Next ring in <span id="ringleft"></span></b><br>${st.name}${st.next ? `, ${st.next.name} in ${plural(st.next.day - e.days, 'day')}` : ''}</p></section>
+  <section class="checkin"><button class="streak ${k.today ? 'lit' : ''}" data-act="streak">${ICON.leaf}<b>${k.count}</b><span>${k.count ? `${k.count === 1 ? 'check-in' : 'check-ins'} in a row` : 'Start your check-in streak'}<small>${k.today ? (k.rest ? `Safe today, ${plural(k.rest, 'rest day')} saved` : 'Safe until tomorrow') : k.count ? '<span id="left"></span> left to keep it' : 'One tap a day keeps it going'}</small></span></button><ol class="week">${week.map(d => `<li class="${S.checkins[d] ? 'done' : k.covered.has(d) ? 'rest' : ''} ${d === today() ? 'now' : ''}"><span>${new Date(d + 'T12:00').toLocaleDateString(undefined, { weekday: 'narrow' })}</span><i>${S.checkins[d] ? ICON.check : ''}</i><em class="sr">${S.checkins[d] ? 'checked in' : k.covered.has(d) ? 'rest day' : 'not checked in'}</em></li>`).join('')}</ol>
     ${k.today ? `<p class="held">You’re in for today, feeling ${MOODS[S.checkins[today()].mood - 1].toLowerCase()}. <button class="text" data-act="checkin">Edit</button></p>`
-      : `<button class="main" data-act="checkin">Check in for today</button>${k.count ? `<p class="quiet">Check in before midnight to make it ${k.count + 1} in a row.</p>` : ''}`}</section>
+      : `<button class="main" data-act="checkin">Check in for today</button>`}</section>
   <section class="quick">${[['breathe', 'Breathe'], ['journal', 'Journal'], ['talk', 'Talk'], ['reset', 'Reset']].map(([a, n]) => `<button data-act="${a}">${ICON[a]}<span>${n}</span></button>`).join('')}</section>
   <section class="goal"><div><span>Goal</span><b>${e.days >= p.goal ? `Reached ${plural(p.goal, 'day')}` : `${e.days} of ${plural(p.goal, 'day')}`}</b></div><div class="bar" role="progressbar" aria-label="Goal" aria-valuenow="${Math.round(goalPct)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${goalPct}%"></i></div></section>
   ${reason ? `<blockquote>${esc(reason)}</blockquote>` : `<button class="row" data-act="tab" data-id="you"><span><b>Add a reason</b><small>It shows up here, and when you press Steady.</small></span></button>`}
@@ -194,6 +197,15 @@ function steadyRide(what) {
   loop = setInterval(() => { const r = Math.max(0, Math.ceil((end - Date.now()) / 1000)); $('#ten').textContent = `${Math.floor(r / 60)}:${String(r % 60).padStart(2, 0)}`; if (!r) { clearLoop(); $('#msg').textContent = 'Ten minutes. How is it now?'; } }, 250);
 }
 const steadyDone = () => openFull(`<form data-form="passed" class="mid"><h2>You outlasted it</h2><p>What set it off? This is how your patterns get useful.</p>${pick('trigger', C.TRIGGERS, '')}<button class="main">Save and close</button></form>`);
+
+// Shown once a day, right after the check-in.
+function celebrate(prev) {
+  const k = C.streak(S.checkins, today()), days = C.elapsed(S.startedAt, Date.now()).days, st = C.stage(days);
+  const moved = st.day > 0 && prev >= S.startedAt && C.stage(C.elapsed(S.startedAt, prev).days).day < st.day;
+  const n = k.count % 7, line = moved ? `You’ve reached ${st.name}, ${plural(st.day, 'day')} strong.` : !n ? 'Seven more in the bank. That earns a rest day.' : k.count === k.longest && k.count > 7 ? 'Your longest streak yet.' : `${plural(7 - n, 'more check-in')} to earn a rest day.`;
+  openFull(`<div class="mid party"><canvas id="grow" class="wood" aria-hidden="true"></canvas><strong>${k.count}</strong><h2>${k.count === 1 ? 'Your streak starts today' : 'check-ins in a row'}</h2><p>${line}</p></div><button class="main" data-act="leave">Keep going</button>`);
+  growRing($('#grow'), { ...woodData(), live: 0 });
+}
 
 /* ---------- talk ---------- */
 let chatStop = null, draft = '';
@@ -297,10 +309,10 @@ const FORM = {
     save(); navigator.storage?.persist?.(); render();
   },
   checkin: (f, el) => {
-    const d = el.dataset.d, first = !S.checkins[d];
+    const d = el.dataset.d, first = !S.checkins[d], prev = Math.max(0, ...Object.values(S.checkins).map(c => c.at));
     S.checkins[d] = { mood: +val('mood') || 3, pull: +val('pull') || 0, note: f.note.value.trim(), at: S.checkins[d]?.at || Date.now() };
     if (!save()) return; closeSheet(); render(true);
-    if (first) { const k = C.streak(S.checkins, today()); if ($('#wood')) growRing($('#wood'), woodData()); toast(k.count % 7 === 0 ? `${k.count} in a row. You’ve saved a rest day.` : k.count === 1 ? 'Checked in. That’s one.' : `Checked in. ${k.count} in a row.`); }
+    if (first) celebrate(prev);
   },
   journal: (f, el) => { const at = +el.dataset.at, text = f.text.value.trim(); if (!text) return; const j = S.journal.find(x => x.at === at); j ? j.text = text : S.journal.push({ at: Date.now(), text }); if (save()) { closeSheet(); render(true); toast('Entry saved'); } },
   reset: f => { S = C.reset(S, Date.now(), { trigger: val('trigger'), note: f.note.value.trim() }); if (save()) { closeSheet(); tab = 'today'; render(); toast('New count started. The rings stay.', { act: 'undoreset', label: 'Undo' }); } },
@@ -316,9 +328,12 @@ const FORM = {
 document.addEventListener('submit', e => { const f = e.target.closest('[data-form]'); if (!f) return; e.preventDefault(); FORM[f.dataset.form](f.elements, f); });
 
 function tick() {
-  const c = $('#clock'); if (!c) return;
-  const e = C.elapsed(S.startedAt, Date.now()), z = n => String(n).padStart(2, '0');
-  c.textContent = `${z(e.h)}:${z(e.m)}:${z(e.s)}`;
+  const c = $('.clock'); if (!c) return;
+  const e = C.elapsed(S.startedAt, Date.now()), z = n => String(n).padStart(2, '0'), left = $('#left');
+  $('[data-u=hours]', c).textContent = z(e.h); $('[data-u=minutes]', c).textContent = z(e.m); $('[data-u=seconds]', c).textContent = z(e.s);
+  $('#ringleft').textContent = span(C.DAY - (Date.now() - S.startedAt) % C.DAY);
+  if (left) left.textContent = span(toMidnight());
+  if (!e.s) drawRings($('#wood'), woodData());               // the new ring creeps on once a minute
   if (+$('.count strong').textContent.replace(/\D/g, '') !== e.days || shown !== today()) render(true);
 }
 setInterval(tick, 1000);

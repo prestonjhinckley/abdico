@@ -1,7 +1,7 @@
 // Draws the tree: one ring per day. Earlier runs become the dark heartwood; the current run is the pale outer wood.
 const wob = a => 0.032 * Math.sin(2 * a + 1) + 0.018 * Math.sin(3 * a + 2.1) + 0.009 * Math.sin(5 * a + 0.7);
 
-export function drawRings(cv, { past = [], days = 0, sweep = 1 }) {
+export function drawRings(cv, { past = [], days = 0, sweep = 1, live = 0 }) {
   const size = cv.clientWidth, dpr = Math.min(3, window.devicePixelRatio || 1);
   if (!size) return;
   cv.width = cv.height = size * dpr;
@@ -35,6 +35,10 @@ export function drawRings(cv, { past = [], days = 0, sweep = 1 }) {
     g.strokeStyle = mark ? '#4a2a1c' : i <= old ? 'rgba(74,38,22,.55)' : newest ? '#c25a24' : 'rgba(150,84,42,.62)';
     g.lineWidth = mark ? 2.4 : newest ? 2.6 : 0.8 + 0.7 * Math.abs(Math.sin(i * 2.4));
     g.stroke();
+  }
+  if (live > 0) {                                            // the ring being grown right now, round the bark
+    path(wood + size * 0.02, live); g.lineCap = 'round';
+    g.strokeStyle = '#b0d684'; g.lineWidth = Math.max(4, size * 0.016); g.stroke();
   }
   path(core * 0.55); g.fillStyle = '#5b321f'; g.fill();
 }

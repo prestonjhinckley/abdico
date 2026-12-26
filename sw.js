@@ -1,5 +1,5 @@
 // Keeps the whole app on the phone so it opens with no signal. deploy.sh stamps the version.
-const VERSION = '9fc176e16f', CACHE = 'abdico-' + VERSION;
+const VERSION = '688da9b9cf', CACHE = 'abdico-' + VERSION;
 const FILES = ['./', 'styles.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'vendor/anthropic-sdk.mjs',
   ...['app', 'core', 'rings', 'sounds', 'guides', 'talk'].map(f => `js/${f}.js`)];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
