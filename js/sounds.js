@@ -55,3 +55,23 @@ export function stop() {
   setTimeout(() => { nodes.forEach(n => n.stop()); out.disconnect(); }, 600);
 }
 export const playing = () => live?.id || null;
+
+/* ---------- reward chimes: a soft wooden bar, tuned so any run of notes sounds right ---------- */
+const SCALE = [392, 440, 493.9, 587.3, 659.3, 784, 880, 987.8, 1174.7];
+// Call inside a tap, or iPhone keeps the audio asleep.
+export function wakeChimes() {
+  try {
+    ctx ||= new (window.AudioContext || window.webkitAudioContext)();
+    if (!live && navigator.audioSession) navigator.audioSession.type = 'ambient';   // stays quiet when the phone is on silent
+    ctx.resume();
+  } catch { /* no audio, no problem */ }
+}
+export function note(i, delay = 0, loud = 0.2) {
+  if (ctx?.state !== 'running') return;
+  const t = ctx.currentTime + delay, f = SCALE[Math.min(SCALE.length - 1, i)];
+  for (const [mult, vol, len] of [[1, loud, 0.9], [3.93, loud * 0.22, 0.14]]) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.value = f * mult; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + len + 0.02);
+  }
+}

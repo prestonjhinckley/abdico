@@ -43,13 +43,15 @@ export function drawRings(cv, { past = [], days = 0, sweep = 1, live = 0 }) {
   path(core * 0.55); g.fillStyle = '#5b321f'; g.fill();
 }
 
-export function growRing(cv, data) {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return drawRings(cv, data);
+// Light runs once round the bark while the newest ring draws itself, then done() fires.
+export function growRing(cv, data, done = () => {}, ms = 1100) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { drawRings(cv, data); return done(); }
   const t0 = performance.now();
   const f = t => {
-    const k = Math.min(1, (t - t0) / 1100);
-    drawRings(cv, { ...data, sweep: 1 - (1 - k) ** 3 });
-    if (k < 1 && cv.isConnected) requestAnimationFrame(f);
+    if (!cv.isConnected) return;
+    const k = Math.min(1, Math.max(0, (t - t0) / ms)), e = k * k * (3 - 2 * k);
+    drawRings(cv, k < 1 ? { ...data, sweep: e, live: Math.max(0.005, e) } : data);
+    k < 1 ? requestAnimationFrame(f) : done();
   };
   requestAnimationFrame(f);
 }

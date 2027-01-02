@@ -1,6 +1,7 @@
 import * as C from './core.js';
 import { drawRings, growRing } from './rings.js';
-import { SOUNDS, play, stop, playing } from './sounds.js';
+import { burst, calm } from './fx.js';
+import { SOUNDS, play, stop, playing, note, wakeChimes } from './sounds.js';
 import { GUIDES } from './guides.js';
 import { MODELS, send } from './talk.js';
 
@@ -143,6 +144,7 @@ function vYou() {
   <section><h2>Your count</h2><form data-form="count"><label class="field"><span>Name</span><input name="name" maxlength="40" value="${esc(p.name)}" autocomplete="off"></label><label class="field"><span>Counting from</span><input name="start" type="datetime-local" max="${localInput(Date.now())}" value="${localInput(S.startedAt)}" required></label><label class="field"><span>Goal in days</span><input name="goal" type="number" inputmode="numeric" min="1" max="3650" value="${p.goal}" required></label><button class="soft wide">Save changes</button></form></section>
   <section><h2>Daily reminder</h2><p class="quiet">Adds a repeating “Check in” alert to your phone’s calendar.</p><form class="add" data-form="remind"><input name="t" type="time" value="21:00" aria-label="Reminder time" required><button class="soft">Add to calendar</button></form></section>
   <section><h2>Website filter</h2><p>iPhone has a filter built in that covers Safari and other browsers.</p><ol class="steps"><li>Open Settings, then Screen Time.</li><li>Open Content &amp; Privacy Restrictions and turn it on.</li><li>Find Web Content and choose the option that limits websites.</li><li>Set a Screen Time passcode. It works best if someone you trust picks it.</li></ol></section>
+  <section><h2>Chimes</h2><p class="quiet">Short wooden notes when you check in or finish something. They follow your phone’s silent switch.</p><button class="soft wide" data-act="chime">${p.chime ? 'Turn off chimes' : 'Turn on chimes'}</button></section>
   <section><h2>Passcode</h2><p class="quiet">${p.lock ? 'Abdico asks for your code when it opens.' : 'Ask for a 4-digit code when Abdico opens. It keeps out a passing glance; it doesn’t encrypt your record.'}</p><button class="soft wide" data-act="${p.lock ? 'unlockoff' : 'setlock'}">${p.lock ? 'Turn off passcode' : 'Set a passcode'}</button></section>
   <section><h2>Talk</h2><p class="quiet">Optional. Chat with Claude using your own Anthropic API key, the same kind Hangar uses. The key stays on this phone. What you type in the chat, your day count and your reasons go to Anthropic.</p><form data-form="ai"><label class="field"><span>API key</span><input name="key" type="password" value="${esc(p.aiKey)}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>${MODELS.map(m => `<label class="choice"><input type="radio" name="model" value="${m.id}" ${p.aiModel === m.id ? 'checked' : ''}><span><b>${m.name}</b><small>${m.note}</small></span></label>`).join('')}<button class="soft wide">Save chat settings</button></form></section>
   <section><h2>Your record</h2><p class="quiet">${S.lastBackup ? `Last backup ${when(S.lastBackup)}.` : 'No backup yet.'} It lives only on this phone, so save a copy now and then. Backup files aren’t locked.</p><div class="trio"><button class="soft" data-act="backup">Save backup</button><button class="soft" data-act="restore">Restore</button></div><button class="text warn" data-act="erase">Erase everything</button></section>`;
@@ -198,13 +200,48 @@ function steadyRide(what) {
 }
 const steadyDone = () => openFull(`<form data-form="passed" class="mid"><h2>You outlasted it</h2><p>What set it off? This is how your patterns get useful.</p>${pick('trigger', C.TRIGGERS, '')}<button class="main">Save and close</button></form>`);
 
-// Shown once a day, right after the check-in.
+const chime = (i, delay, loud) => { if (S.profile.chime) note(i, delay, loud); };
+// The small reward, for finishing anything other than the daily check-in.
+function reward(msg, size = 1) {
+  toast(msg);
+  burst(document.body, 0.5, 0.82, { n: 22 * size, power: 0.9 + size * 0.15, spread: 2.1 });
+  [2, 4, 5].forEach((n, i) => chime(n + (size > 1 ? 2 : 0), i * 0.085, 0.16));
+}
+// The big one. Once a day, right after the check-in: light circles the tree, the number lands, the week fills in.
 function celebrate(prev) {
   const k = C.streak(S.checkins, today()), days = C.elapsed(S.startedAt, Date.now()).days, st = C.stage(days);
   const moved = st.day > 0 && prev >= S.startedAt && C.stage(C.elapsed(S.startedAt, prev).days).day < st.day;
-  const n = k.count % 7, line = moved ? `You’ve reached ${st.name}, ${plural(st.day, 'day')} strong.` : !n ? 'Seven more in the bank. That earns a rest day.' : k.count === k.longest && k.count > 7 ? 'Your longest streak yet.' : `${plural(7 - n, 'more check-in')} to earn a rest day.`;
-  openFull(`<div class="mid party"><canvas id="grow" class="wood" aria-hidden="true"></canvas><strong>${k.count}</strong><h2>${k.count === 1 ? 'Your streak starts today' : 'check-ins in a row'}</h2><p>${line}</p></div><button class="main" data-act="leave">Keep going</button>`);
-  growRing($('#grow'), { ...woodData(), live: 0 });
+  const n = k.count % 7, record = k.count === k.longest && k.count > 7, big = moved || !n || record;
+  const line = moved ? `You’ve reached ${st.name}, ${plural(st.day, 'day')} strong.` : !n ? 'Seven more in the bank. That earns a rest day.' : record ? 'Your longest streak yet.' : `${plural(7 - n, 'more check-in')} to earn a rest day.`;
+  const week = Array.from({ length: 7 }, (_, i) => C.addDays(today(), i - 6));
+  openFull(`<div class="mid party"><button class="tree" data-act="leaves" aria-label="Shake the tree"><i class="wave"></i><i class="wave"></i><canvas id="grow" class="wood"></canvas></button>
+    <strong class="wait">${k.count - 1}</strong><h2>${k.count === 1 ? 'Your streak starts today' : 'check-ins in a row'}</h2>
+    <ol class="week">${week.map(d => `<li class="${d === today() ? 'now' : ''}"><span>${new Date(d + 'T12:00').toLocaleDateString(undefined, { weekday: 'narrow' })}</span><i data-hit="${S.checkins[d] ? 'done' : k.covered.has(d) ? 'rest' : ''}">${S.checkins[d] ? ICON.check : ''}</i></li>`).join('')}</ol>
+    <p class="line ${big ? 'big' : ''}">${line}</p></div><button class="main" data-act="leave">Keep going</button>`);
+  const box = $('.party'), num = $('strong', box), dots = [...box.querySelectorAll('[data-hit]')].filter(d => d.dataset.hit), gap = calm() ? 0 : 1;
+  const at = (ms, fn) => setTimeout(() => { if (box.isConnected && full.open) fn(); }, ms * gap);
+  if (gap) [0, 1, 2, 3].forEach(i => at(i * 230, () => chime(i, 0, 0.07)));
+  growRing($('#grow'), { ...woodData(), live: 0 }, () => {
+    if (!box.isConnected || !full.open) return;
+    num.textContent = k.count; num.className = 'slam'; box.classList.add('hit');
+    burst(full, 0.5, 0.3, { n: big ? 90 : 60, power: big ? 1.35 : 1.1 });
+    [0, 2, 4, 7].forEach((x, i) => chime(x, i * 0.03, 0.17));
+    dots.forEach((d, i) => at(480 + i * 110, () => {
+      d.parentElement.classList.add(d.dataset.hit, 'pop'); chime(8 - dots.length + 1 + i, 0, 0.13);
+      if (i === dots.length - 1) { const r = d.getBoundingClientRect(); burst(full, (r.x + r.width / 2) / innerWidth, (r.y + r.height / 2) / innerHeight, { n: 14, power: 0.55 }); }
+    }));
+    const end = 620 + dots.length * 110;
+    at(end, () => $('.line', box).classList.add('show'));
+    if (big) at(end + 120, () => { burst(full, 0, 0.75, { n: 50, power: 1.5, angle: -1.05, spread: 0.8 }); burst(full, 1, 0.75, { n: 50, power: 1.5, angle: -2.09, spread: 0.8 }); [4, 5, 7, 8].forEach((x, i) => chime(x, i * 0.1, 0.17)); });
+  }, 950);
+}
+// A new day reached since you last looked: the ring closes on the home screen.
+function greet(days) {
+  if (full.open || sheet.open || !lock.hidden) return;
+  const was = S.seen; if (was?.start === S.startedAt && was.day === days) return;
+  S.seen = { start: S.startedAt, day: days }; save();
+  if (!days || was?.start !== S.startedAt || days < was.day) return;
+  growRing($('#wood'), woodData(), () => { $('.count strong')?.classList.add('slam'); burst(document.body, 0.72, 0.24, { n: 34 }); toast(`Day ${days}. A new ring.`); }, 1300);
 }
 
 /* ---------- talk ---------- */
@@ -279,7 +316,7 @@ const ACT = {
   tab: b => { closeSheet(); tab = b.dataset.id; viewMonth = null; render(); if (b.dataset.to) $(`[data-form="${b.dataset.to}"]`)?.scrollIntoView({ block: 'center' }); },
   close: closeSheet, leave: () => full.close(), streak: streakSheet, checkin: () => checkin(), steady, why: steadyWhy, move: steadyMove,
   ride: b => steadyRide(b.dataset.v), passed: steadyDone, restore: restoreFile,
-  breathe: b => breathing((+b.dataset.min || 3) * 60, () => { full.close(); toast('Done. Notice how you feel.'); }),
+  breathe: b => breathing((+b.dataset.min || 3) * 60, () => { full.close(); reward('Done. Notice how you feel.'); }),
   journal: () => journal(), entry: b => journal(+b.dataset.at),
   talk: () => { if (full.open) full.close(); talk(); }, reset: () => { if (full.open) full.close(); resetSheet(); },
   undoreset: () => { S = C.undoReset(S); save(); render(); toast('Your count is back'); },
@@ -287,7 +324,10 @@ const ACT = {
   day: b => { const d = b.dataset.d; if (d === today() || S.checkins[d]) checkin(d); else toast('No check-in that day'); },
   sound: b => { playing() === b.dataset.id ? stop() : play(b.dataset.id); render(true); },
   ridesound: b => { const on = playing(); on ? stop() : play('rain'); b.textContent = on ? 'Play rain' : 'Stop rain'; b.setAttribute('aria-pressed', !on); },
-  guide: b => { const g = GUIDES.find(x => x.id === b.dataset.id); openSheet(g.title, `<div class="read">${g.body.map(p => `<p>${p}</p>`).join('')}</div>`); if (!S.read.includes(g.id)) { S.read.push(g.id); save(); render(true); } },
+  guide: b => { const g = GUIDES.find(x => x.id === b.dataset.id); openSheet(g.title, `<div class="read">${g.body.map(p => `<p>${p}</p>`).join('')}</div><button class="main" data-act="finish" data-id="${g.id}">Finished</button>`); },
+  finish: b => { if (!S.read.includes(b.dataset.id)) { S.read.push(b.dataset.id); save(); } closeSheet(); render(true); reward(S.read.length === GUIDES.length ? 'That’s every read finished' : `${S.read.length} of ${GUIDES.length} reads finished`); },
+  leaves: () => { burst(full, 0.5, 0.3, { n: 16, power: 0.8 }); chime(3 + Math.random() * 5 | 0); },
+  chime: () => { S.profile.chime = !S.profile.chime; save(); render(true); if (S.profile.chime) { wakeChimes(); setTimeout(() => [0, 2, 4].forEach((n, i) => chime(n, i * 0.09)), 60); } },
   drop: b => { S.profile[b.dataset.k].splice(+b.dataset.i, 1); save(); render(true); },
   unjournal: b => { if (!confirm('Delete this entry?')) return; S.journal = S.journal.filter(j => j.at !== +b.dataset.at); save(); closeSheet(); render(true); },
   clearchat: () => { S.chat = []; save(); talk(); },
@@ -298,7 +338,7 @@ const ACT = {
   erase: () => { if (confirm('Erase your count, check-ins and journal from this phone? This can’t be undone.')) erase(); },
 };
 function erase() { localStorage.removeItem(KEY); localStorage.removeItem(KEY + '-damaged'); S = C.fresh(); tab = 'today'; lock.hidden = true; app.inert = tabs.inert = false; render(); }
-document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) ACT[b.dataset.act]?.(b); });
+document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) { if (S.profile.chime && b.dataset.act !== 'sound') wakeChimes(); ACT[b.dataset.act]?.(b); } });
 
 const startTime = v => { const t = new Date(v).getTime(); return Number.isFinite(t) ? Math.min(t, Date.now()) : Date.now(); };
 const FORM = {
@@ -314,9 +354,9 @@ const FORM = {
     if (!save()) return; closeSheet(); render(true);
     if (first) celebrate(prev);
   },
-  journal: (f, el) => { const at = +el.dataset.at, text = f.text.value.trim(); if (!text) return; const j = S.journal.find(x => x.at === at); j ? j.text = text : S.journal.push({ at: Date.now(), text }); if (save()) { closeSheet(); render(true); toast('Entry saved'); } },
+  journal: (f, el) => { const at = +el.dataset.at, text = f.text.value.trim(); if (!text) return; const j = S.journal.find(x => x.at === at); j ? j.text = text : S.journal.push({ at: Date.now(), text }); if (save()) { closeSheet(); render(true); reward('Entry saved', 0.6); } },
   reset: f => { S = C.reset(S, Date.now(), { trigger: val('trigger'), note: f.note.value.trim() }); if (save()) { closeSheet(); tab = 'today'; render(); toast('New count started. The rings stay.', { act: 'undoreset', label: 'Undo' }); } },
-  passed: () => { S.moments.push({ at: Date.now(), trigger: val('trigger') }); save(); full.close(); render(true); toast(`${plural(S.moments.length, 'pull')} outlasted`); },
+  passed: () => { S.moments.push({ at: Date.now(), trigger: val('trigger') }); save(); full.close(); render(true); reward(`${plural(S.moments.length, 'pull')} outlasted`, 2); },
   add: (f, el) => { const v = f.v.value.trim(); if (!v) return; S.profile[el.dataset.k].push(v); save(); render(true); },
   count: f => { const t = startTime(f.start.value); S.profile.name = f.name.value.trim(); if (f.start.value !== localInput(S.startedAt)) S.startedAt = t; S.profile.goal = +f.goal.value; save(); render(true); toast('Changes saved'); },
   remind: f => give('check-in.ics', C.reminder(f.t.value), 'text/calendar'),
@@ -325,7 +365,7 @@ const FORM = {
   setlock: async f => { const salt = crypto.randomUUID(); S.profile.lock = { salt, hash: await hash(f.pin.value, salt) }; save(); closeSheet(); render(true); toast('Passcode set'); },
   unlock: async f => { const l = S.profile.lock; if (await hash(f.pin.value, l.salt) === l.hash) { lock.hidden = true; lock.innerHTML = ''; app.inert = tabs.inert = false; } else { f.pin.value = ''; f.pin.focus(); toast('That code doesn’t match'); } },
 };
-document.addEventListener('submit', e => { const f = e.target.closest('[data-form]'); if (!f) return; e.preventDefault(); FORM[f.dataset.form](f.elements, f); });
+document.addEventListener('submit', e => { const f = e.target.closest('[data-form]'); if (!f) return; e.preventDefault(); if (S.profile.chime) wakeChimes(); FORM[f.dataset.form](f.elements, f); });
 
 function tick() {
   const c = $('.clock'); if (!c) return;
@@ -334,7 +374,8 @@ function tick() {
   $('#ringleft').textContent = span(C.DAY - (Date.now() - S.startedAt) % C.DAY);
   if (left) left.textContent = span(toMidnight());
   if (!e.s) drawRings($('#wood'), woodData());               // the new ring creeps on once a minute
-  if (+$('.count strong').textContent.replace(/\D/g, '') !== e.days || shown !== today()) render(true);
+  if (+$('.count strong').textContent.replace(/\D/g, '') !== e.days || shown !== today()) return render(true);
+  greet(e.days);
 }
 setInterval(tick, 1000);
 addEventListener('resize', () => { const cv = $('#wood'); if (cv && S.startedAt) drawRings(cv, woodData()); });

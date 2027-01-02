@@ -43,8 +43,8 @@ export function stage(days) {
 }
 
 export const fresh = () => ({
-  v: 1, startedAt: 0, runs: [], checkins: {}, moments: [], journal: [], chat: [], read: [], lastBackup: 0,
-  profile: { name: '', goal: 90, reasons: [], actions: ['Walk outside', 'Cold water on your face', '20 push-ups', 'Call someone'], aiKey: '', aiModel: 'claude-haiku-5-5', lock: null },
+  v: 1, startedAt: 0, runs: [], checkins: {}, moments: [], journal: [], chat: [], read: [], lastBackup: 0, seen: null,
+  profile: { chime: true, name: '', goal: 90, reasons: [], actions: ['Walk outside', 'Cold water on your face', '20 push-ups', 'Call someone'], aiKey: '', aiModel: 'claude-haiku-5-5', lock: null },
 });
 
 export const reset = (s, now, { trigger = '', note = '' } = {}) =>
@@ -93,8 +93,8 @@ export function clean(x) {
     moments: list(x.moments).filter(m => Number.isFinite(m.at)).map(m => ({ at: m.at, trigger: str(m.trigger, 40) })),
     journal: list(x.journal).filter(j => Number.isFinite(j.at)).map(j => ({ at: j.at, text: str(j.text, 20000) })),
     chat: list(x.chat).filter(m => m.role === 'user' || m.role === 'assistant').map(m => ({ role: m.role, text: str(m.text, 20000) })),
-    read: words(x.read),
-    profile: { ...d.profile, name: str(p.name, 40), goal: clamp(p.goal, 1, 3650, 90), reasons: words(p.reasons), actions: Array.isArray(p.actions) ? words(p.actions) : d.profile.actions,
+    read: words(x.read), seen: Number.isFinite(x.seen?.start) && Number.isFinite(x.seen?.day) ? { start: x.seen.start, day: x.seen.day } : null,
+    profile: { ...d.profile, chime: p.chime !== false, name: str(p.name, 40), goal: clamp(p.goal, 1, 3650, 90), reasons: words(p.reasons), actions: Array.isArray(p.actions) ? words(p.actions) : d.profile.actions,
       aiKey: str(p.aiKey, 300), aiModel: p.aiModel === 'claude-opus-5-6' ? p.aiModel : d.profile.aiModel, lock: p.lock?.hash ? { hash: str(p.lock.hash, 100), salt: str(p.lock.salt, 100) } : null },
   };
 }

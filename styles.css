@@ -29,7 +29,14 @@ button, input, textarea { font: inherit; color: inherit; } button { font-family:
 .count > span { display: block; margin-top: 18px; font-size: 27px; line-height: 1.2; font-weight: 700; text-shadow: 0 0 8px var(--bg), 0 0 3px var(--bg); }
 .clock { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); margin: 18px var(--pad) 0 0; padding: 14px 0 12px; border-radius: 20px; background: #0b2622; text-align: center; font-family: var(--round); } .clock b { display: block; font-size: 50px; line-height: 1; font-weight: 750; font-variant-numeric: tabular-nums; } .clock span { font-size: 14px; color: var(--soft); }
 .next { margin-top: 14px; color: var(--soft); font-size: 16px; } .next b { color: var(--moss); font-size: 18px; }
-.party { align-items: center; text-align: center; gap: 8px; } .party .wood { width: 250px; } .party strong { font: 750 136px/.95 var(--round); letter-spacing: -.035em; color: var(--moss); }
+.fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 25; }
+.main, .soft, .quick button, .streak, .snd, .pick span { transition: transform .12s; } .main:active, .soft:active, .quick button:active, .streak:active, .snd:active, .pick :active + span { transform: scale(.95); } .pick :checked + span { animation: pop .28s; }
+.slam { animation: slam .55s cubic-bezier(.2,1.5,.4,1); } @keyframes slam { from { transform: scale(2.3); opacity: 0; } 55% { transform: scale(.92); opacity: 1; } }
+@keyframes pop { from { transform: scale(.5); } 60% { transform: scale(1.18); } }
+.party .tree { position: relative; width: 210px; } .party .wave { position: absolute; inset: 6%; border-radius: 50%; border: 5px solid var(--moss); opacity: 0; } .party.hit .tree canvas { animation: thump .5s cubic-bezier(.3,1.6,.5,1); } .party.hit .wave { animation: wave .9s ease-out; } .party.hit .wave + .wave { animation-delay: .14s; } @keyframes thump { 30% { transform: scale(1.14); } } @keyframes wave { from { opacity: .9; transform: scale(.9); } to { opacity: 0; transform: scale(2.5); } }
+.party .wait { opacity: .3; } .party .week { width: 100%; margin: 14px 0 4px; } .party .week i { color: transparent; } .party .week .done i { color: var(--ink); } .party .pop i { animation: pop .34s; }
+.party .line { opacity: 0; transform: translateY(10px); transition: .35s; } .party .line.show { opacity: 1; transform: none; } .party .line.big { font: 700 21px/1.3 var(--round); color: var(--wood); }
+.party { align-items: center; text-align: center; gap: 6px; } .party .wood { width: 100%; } .party strong { font: 750 136px/.95 var(--round); letter-spacing: -.035em; color: var(--moss); }
 .week { display: grid; grid-template-columns: repeat(7, 1fr); margin-bottom: 16px; } .week li { display: grid; justify-items: center; gap: 6px; font-size: 14px; color: var(--soft); }
 .week i { width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--line); display: grid; place-items: center; color: var(--ink); } .week .done i { background: var(--moss); border-color: var(--moss); } .week .rest i { border: 2px dashed var(--moss); } .week .now:not(.done) i { border-color: var(--wood); } .week .now span { color: var(--text); font-weight: 700; }
 .checkin .quiet { text-align: center; margin-top: 10px; }
@@ -76,5 +83,5 @@ dialog { border: 0; color: inherit; padding: 0; max-width: none; max-height: non
 #toast { position: fixed; z-index: 30; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 112px); transform: translate(-50%, 20px); width: max-content; max-width: calc(100vw - 32px); display: flex; gap: 14px; align-items: center; padding: 12px 20px; border-radius: 24px; background: var(--text); color: var(--ink); opacity: 0; visibility: hidden; transition: .2s; } #toast.on { opacity: 1; visibility: visible; transform: translate(-50%, 0); } #toast button { font-weight: 700; text-decoration: underline; min-height: 32px; }
 #app.welcome { padding-bottom: 40px; } .welcome .wood { width: 210px; margin: 0 auto 14px; } .welcome h1 { font-size: 40px; } .lead { font-size: 19px; margin: 8px 0 22px; } .welcome .quiet { margin-top: 16px; }
 @media (max-width: 350px) { .hero .wood { right: -160px; } }
-@media (prefers-reduced-motion: reduce) { #sheet[open] { animation: none; } #toast { transition: none; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } .orb i { transform: scale(.8) !important; } }
 #sheet .soft { background: #28594f; }
