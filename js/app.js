@@ -125,7 +125,7 @@ function vProgress() {
   <section><h2>Mood and pull, last 30 days</h2>${pts.length < 2 ? '<p class="quiet">Two check-ins and the lines start here.</p>' : `<svg class="chart" viewBox="0 0 320 112" role="img" aria-label="Mood and pull from ${pts.length} check-ins"><path class="grid" d="M8 16H312M8 58H312M8 100H312"/><polyline class="pull" points="${line(2, 4, 0)}"/>${dots(2, 4, 0, 'pull')}<polyline class="mood" points="${line(1, 5, 1)}"/>${dots(1, 5, 1, 'mood')}</svg><p class="key"><span class="mood">Mood</span><span class="pull">Strength of pull</span></p>`}</section>
   <section><h2>What tends to set it off</h2>${pat ? `<p class="say">Most often <b>${esc((pat.trigger || 'something you haven’t named').toLowerCase())}</b>, and most often in <b>${pat.time}</b>.</p><p class="quiet">From ${pat.n} moments you’ve logged.</p>` : '<p class="quiet">Log three moments with Steady and a pattern will show here.</p>'}</section>
   <section><h2>Stages</h2><ol class="stages">${C.STAGES.slice(1).map(s => `<li class="${days >= s.day ? 'here' : best >= s.day ? 'been' : ''}"><i>${best >= s.day ? ICON.check : ''}</i><b>${s.name}</b><span>${plural(s.day, 'day')}</span></li>`).join('')}</ol></section>
-  ${S.runs.length ? `<section><h2>Earlier runs</h2><ul class="lines">${S.runs.slice().reverse().map(r => `<li><b>${plural(C.runDays(r), 'day')}</b><span>${when(r.start)} to ${when(r.end)}${r.trigger ? `, ${esc(r.trigger.toLowerCase())}` : ''}</span>${r.note ? `<p>${esc(r.note)}</p>` : ''}</li>`).join('')}</ul></section>` : ''}`;
+  ${S.runs.length ? `<section><h2>Earlier runs</h2><ul class="lines">${S.runs.slice().reverse().map(r => `<li><b>${plural(C.runDays(r), 'day')}</b><span>${when(r.start)} to ${when(r.end)}${r.trigger ? `, ${esc(r.trigger.toLowerCase())}` : ''}</span>${r.note ? `<p>${esc(r.note)}</p>` : ''}</li>`).join('')}</ul><button class="text" data-act="undolast">Undo last reset</button></section>` : ''}`;
 }
 
 function vLibrary() {
@@ -160,7 +160,8 @@ function journal(at) {
   const j = S.journal.find(x => x.at === at);
   openSheet(j ? whenLong(j.at) : 'New entry', `<form data-form="journal" data-at="${j?.at || ''}"><label class="field"><span class="sr">Entry</span><textarea name="text" rows="9" required placeholder="What’s on your mind?">${esc(j?.text)}</textarea></label><button class="main">Save entry</button>${j ? `<button type="button" class="text warn" data-act="unjournal" data-at="${j.at}">Delete entry</button>` : ''}</form>`);
 }
-const resetSheet = () => openSheet('Start a new count', `<p>Your ${plural(C.elapsed(S.startedAt, Date.now()).days, 'day')} stay in the tree, and your check-in streak carries on.</p><form data-form="reset"><h3>What was going on?</h3>${pick('trigger', C.TRIGGERS, '')}<label class="field"><span>What happened in the hour before?</span><textarea name="note" rows="3"></textarea></label><button class="main">Reset my count</button></form>`);
+let pending = null;
+const resetSheet = () => openSheet('Start a new count', `<p>Your ${plural(C.elapsed(S.startedAt, Date.now()).days, 'day')} stay in the tree, and your check-in streak carries on.</p><form data-form="reset"><h3>What was going on?</h3>${pick('trigger', C.TRIGGERS, '')}<label class="field"><span>What happened in the hour before?</span><textarea name="note" rows="3"></textarea></label><button class="main">Continue</button></form>`);
 function streakSheet() {
   const k = C.streak(S.checkins, today());
   openSheet('Check-in streak', `<dl class="facts"><div><dt>Now</dt><dd>${plural(k.count, 'day')}</dd></div><div><dt>Longest</dt><dd>${plural(k.longest, 'day')}</dd></div><div><dt>Rest days saved</dt><dd>${k.rest} of ${C.MAX_REST}</dd></div></dl><p>Check in once a day to keep it going. Every seven in a row saves you a rest day, and a rest day covers one you miss.</p><p>Resetting your count doesn’t break this streak. Being honest keeps it alive.</p>`);
@@ -172,7 +173,7 @@ const clearLoop = () => { clearInterval(loop); loop = null; };
 async function awake(on) { try { if (on) wake = await navigator.wakeLock?.request('screen'); else { wake?.release(); wake = null; } } catch { /* fine without it */ } }
 function openFull(html) { clearLoop(); full.innerHTML = `<div class="full-in"><button class="icon out" data-act="leave" aria-label="Close">${ICON.close}</button>${html}</div>`; if (!full.open) { full.showModal(); awake(true); } }
 full.addEventListener('close', () => { clearLoop(); awake(false); stop(); if (tab === 'library') render(true); });
-sheet.addEventListener('close', () => { chatStop?.abort(); });
+sheet.addEventListener('close', () => { chatStop?.abort(); pending = null; });
 
 function breathing(secs, done, extra = '') {
   openFull(`<div class="breath"><div class="orb"><i></i><i></i><i></i><i></i></div><h2 id="cue" aria-live="polite">Breathe in</h2><p id="left" class="quiet"></p></div>${extra}`);
@@ -319,6 +320,8 @@ const ACT = {
   breathe: b => breathing((+b.dataset.min || 3) * 60, () => { full.close(); reward('Done. Notice how you feel.'); }),
   journal: () => journal(), entry: b => journal(+b.dataset.at),
   talk: () => { if (full.open) full.close(); talk(); }, reset: () => { if (full.open) full.close(); resetSheet(); },
+  doreset: () => { if (!pending) return; S = C.reset(S, Date.now(), pending); pending = null; if (save()) { closeSheet(); tab = 'today'; render(); toast('New count started. The rings stay.', { act: 'undoreset', label: 'Undo' }); } },
+  undolast: () => { const r = S.runs.at(-1); if (r && confirm(`Undo your last reset? Your count goes back to starting ${when(r.start)}.`)) ACT.undoreset(); },
   undoreset: () => { S = C.undoReset(S); save(); render(); toast('Your count is back'); },
   month: b => { viewMonth = (d => [d.getFullYear(), d.getMonth()])(new Date(viewMonth[0], viewMonth[1] + +b.dataset.n, 1)); render(true); },
   day: b => { const d = b.dataset.d; if (d === today() || S.checkins[d]) checkin(d); else toast('No check-in that day'); },
@@ -355,7 +358,11 @@ const FORM = {
     if (first) celebrate(prev);
   },
   journal: (f, el) => { const at = +el.dataset.at, text = f.text.value.trim(); if (!text) return; const j = S.journal.find(x => x.at === at); j ? j.text = text : S.journal.push({ at: Date.now(), text }); if (save()) { closeSheet(); render(true); reward('Entry saved', 0.6); } },
-  reset: f => { S = C.reset(S, Date.now(), { trigger: val('trigger'), note: f.note.value.trim() }); if (save()) { closeSheet(); tab = 'today'; render(); toast('New count started. The rings stay.', { act: 'undoreset', label: 'Undo' }); } },
+  reset: f => {
+    pending = { trigger: val('trigger'), note: f.note.value.trim() };
+    const d = C.elapsed(S.startedAt, Date.now()).days, run = d ? `${plural(d, 'day')}` : 'current count';
+    openSheet(d ? `Reset your ${run}?` : 'Reset your count?', `<p>Your count goes back to zero. Nothing has changed yet.</p><button class="text warn wide" data-act="doreset">Yes, reset to zero</button><button class="main" data-act="close">No, keep my ${run}</button>`);
+  },
   passed: () => { S.moments.push({ at: Date.now(), trigger: val('trigger') }); save(); full.close(); render(true); reward(`${plural(S.moments.length, 'pull')} outlasted`, 2); },
   add: (f, el) => { const v = f.v.value.trim(); if (!v) return; S.profile[el.dataset.k].push(v); save(); render(true); },
   count: f => { const t = startTime(f.start.value); S.profile.name = f.name.value.trim(); if (f.start.value !== localInput(S.startedAt)) S.startedAt = t; S.profile.goal = +f.goal.value; save(); render(true); toast('Changes saved'); },
